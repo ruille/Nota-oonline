@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lista Inteligente</title>  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f1220">  <style>
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont}
+    body{margin:0;background:#0f1220;color:#fff}
+
+    #splash-root{position:fixed;inset:0;background:radial-gradient(circle at top,#1a1f3c,#05060f);z-index:9999;display:flex;align-items:center;justify-content:center;flex-direction:column}
+    #robotCanvas{width:100%;height:100%}
+    .splash-text{position:absolute;bottom:15%;font-size:18px;opacity:.85}
+
+    #app{display:none;padding:16px}
+    h1{text-align:center}
+    .card{background:#1c1f3a;border-radius:16px;padding:16px;margin-bottom:16px}
+    input,select,button{width:100%;padding:12px;border-radius:12px;border:none;font-size:16px;margin-top:8px}
+    button{background:linear-gradient(135deg,#6f7cff,#4fa3ff);color:#fff;font-weight:bold}
+
+    .item{background:#262a52;border-radius:12px;padding:12px;margin-top:8px}
+    .item small{opacity:.7}
+    .actions{display:flex;gap:8px;margin-top:8px}
+    .actions button{flex:1;font-size:14px}
+
+    .totais{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+    .totais div{background:#262a52;padding:10px;border-radius:12px;font-size:14px}
+  </style></head>
+<body><div id="splash-root">
+  <canvas id="robotCanvas"></canvas>
+  <div class="splash-text">🤖 Organizando sua lista…</div>
+</div><div id="app">
+  <h1>🛒 Lista Inteligente</h1>
+  <p style="text-align:center;opacity:.7">Pensado para uso no celular</p>  <div class="card">
+    <h3>Adicionar item</h3>
+    <input id="produto" placeholder="Produto" />
+    <input id="qtd" type="number" value="1" placeholder="Qtd" />
+    <input id="preco" type="number" placeholder="Preço (opcional)" />
+    <input id="data" type="date" /><select id="categoria">
+  <option value="mercado">🛒 Mercado</option>
+  <option value="jogo">🎮 Jogo</option>
+  <option value="remedio">💊 Remédio</option>
+</select>
+
+<input id="mensagem" placeholder="Mensagem da notificação (opcional)" />
+
+<button onclick="salvarItem()">Salvar</button>
+
+  </div>  <div class="card">
+    <h3>Itens</h3>
+    <div id="lista"></div>
+  </div>  <div class="card">
+    <h3>Totais por categoria</h3>
+    <div class="totais">
+      <div>🛒 Mercado<br>R$ <span id="tMercado">0.00</span></div>
+      <div>🎮 Jogo<br>R$ <span id="tJogo">0.00</span></div>
+      <div>💊 Remédio<br>R$ <span id="tRemedio">0.00</span></div>
+    </div>
+  </div>  <div class="card">
+    <h3>Total geral: R$ <span id="total">0.00</span></h3>
+  </div>
+</div><script>
+/* SPLASH */
+const canvas=document.getElementById('robotCanvas'),ctx=canvas.getContext('2d');
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+resize();addEventListener('resize',resize);
+let t=0,start=Date.now();
+(function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);
+const cx=canvas.width/2,cy=canvas.height/2,j=Math.sin(t)*18;
+ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(cx,cy+45,40,10,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#8aa0ff';ctx.fillRect(cx-26,cy-135+j,52,45);
+ctx.fillStyle='#0f1220';ctx.fillRect(cx-14,cy-118+j,8,8);ctx.fillRect(cx+6,cy-118+j,8,8);
+ctx.fillStyle='#7c90ff';ctx.fillRect(cx-34,cy-80+j,68,55);
+ctx.strokeStyle='#8aa0ff';ctx.lineWidth=6;
+ctx.beginPath();ctx.moveTo(cx-15,cy-25+j);ctx.lineTo(cx-30,cy+10+j);ctx.stroke();
+ctx.beginPath();ctx.moveTo(cx+15,cy-25+j);ctx.lineTo(cx+30,cy+10+j);ctx.stroke();
+t+=0.08;if(Date.now()-start<4000)requestAnimationFrame(draw)})();
+setTimeout(()=>{document.getElementById('splash-root').remove();app.style.display='block'},4000);
+
+/* APP */
+let itens=JSON.parse(localStorage.getItem('itens')||'[]');
+let editIndex=null;
+
+function salvarItem(){
+  const item={
+    nome:produto.value,
+    qtd:+qtd.value||1,
+    preco:+preco.value||0,
+    data:data.value,
+    categoria:categoria.value,
+    mensagem:mensagem.value
+  };
+  if(editIndex!==null){itens[editIndex]=item;editIndex=null}
+  else itens.push(item);
+  localStorage.setItem('itens',JSON.stringify(itens));
+  produto.value=preco.value=mensagem.value='';qtd.value=1;
+  render();agendarNotificacao(item);
+}
+
+function editar(i){editIndex=i;const it=itens[i];
+produto.value=it.nome;qtd.value=it.qtd;preco.value=it.preco;data.value=it.data;categoria.value=it.categoria;mensagem.value=it.mensagem}
+
+function apagar(i){if(confirm('Apagar item?')){itens.splice(i,1);localStorage.setItem('itens',JSON.stringify(itens));render()}}
+
+function render(){
+  lista.innerHTML='';let total=0,tm=0,tj=0,tr=0;
+  itens.forEach((it,i)=>{
+    const v=it.preco*it.qtd;total+=v;
+    if(it.categoria==='mercado')tm+=v;
+    if(it.categoria==='jogo')tj+=v;
+    if(it.categoria==='remedio')tr+=v;
+    lista.innerHTML+=`<div class="item"><b>${it.nome}</b><br><small>${it.categoria} | ${it.data||'sem data'}</small><br>R$ ${v.toFixed(2)}
+    <div class="actions"><button onclick="editar(${i})">Editar</button><button onclick="apagar(${i})">Apagar</button></div></div>`
+  });
+  total.textContent=total.toFixed(2);
+  tMercado.textContent=tm.toFixed(2);
+  tJogo.textContent=tj.toFixed(2);
+  tRemedio.textContent=tr.toFixed(2);
+}
+
+function agendarNotificacao(item){
+  if(!item.data||!('Notification'in window))return;
+  Notification.requestPermission().then(p=>{
+    if(p!=='granted')return;
+    const alvo=new Date(item.data).setHours(9,0,0,0);
+    const diff=alvo-Date.now();
+    if(diff>0)setTimeout(()=>{
+      new Notification('🛒 Lista Inteligente',{body:item.mensagem||`Comprar: ${item.nome}`})
+    },diff);
+  });
+}
+
+render();
+</script></body>
+</html>
